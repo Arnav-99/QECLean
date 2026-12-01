@@ -17,6 +17,7 @@ import QEC.Stabilizer.Codes.Toric.StabilizerCode
 import QEC.Stabilizer.Codes.Toric.HomologicalToCode
 import QEC.Stabilizer.Codes.Toric.RankCertificate
 import QEC.Stabilizer.Codes.Toric.Decoder
+import QEC.Stabilizer.Codes.Toric.DecoderCorrectness
 
 /-!
 # Toric code family
