@@ -41,9 +41,14 @@ the combined correction can weigh more than the error. For example, a
 Y-heavy error has Pauli weight `|eₓ ∪ e_z|`, but the two corrections can
 land on disjoint edges.
 
-`MinWeightDecoder.ofExhaustiveSearch` is a non-algorithmic reference
-implementation (pick a lightest chain with the right syndrome). It shows the
-interface is satisfiable, so results proved against it are not vacuous.
+Implementations live in separate files, so this one stays a pure interface:
+
+* `Toric/DecoderExhaustiveSearch.lean`: `MinWeightDecoder.ofExhaustiveSearch`,
+  a classical reference implementation (choose a lightest chain with the
+  right syndrome). It shows the interface is inhabited, so results proved
+  against it are not vacuous.
+* `Toric/DecoderBruteForce.lean`: `MinWeightDecoder.bruteForce`, a
+  computable implementation that enumerates every chain.
 
 ## Main declarations
 
@@ -165,40 +170,6 @@ theorem correction_eq_zero_of_syndrome_eq_zero {e : C1 L} (h : σ e = 0) :
   have h0 : edgeWeight (0 : C1 L) = 0 := by simp [edgeWeight, edgeSupport]
   exact eq_zero_of_edgeWeight_eq_zero (by omega)
 
-/-! ### Reference implementation -/
-
-/-- Every syndrome in the range of `σ` has a lightest preimage. -/
-lemma exists_minWeight_preimage (σ : C1 L →ₗ[ZMod 2] S) {s : S}
-    (h : ∃ c, σ c = s) :
-    ∃ c, σ c = s ∧ ∀ c', σ c' = s → edgeWeight c ≤ edgeWeight c' := by
-  classical
-  have hP : ∃ n, ∃ c, σ c = s ∧ edgeWeight c = n :=
-    let ⟨c, hc⟩ := h
-    ⟨_, c, hc, rfl⟩
-  obtain ⟨c, hc, hw⟩ := Nat.find_spec hP
-  exact ⟨c, hc, fun c' hc' => hw ▸ Nat.find_min' hP ⟨c', hc', rfl⟩⟩
-
-open Classical in
-/-- Reference implementation by exhaustive search: return a lightest chain
-with the observed syndrome (and `0` off the range of `σ`). Not an algorithm,
-just a witness that `MinWeightDecoder σ` is inhabited. -/
-noncomputable def ofExhaustiveSearch (σ : C1 L →ₗ[ZMod 2] S) :
-    MinWeightDecoder σ where
-  decode s :=
-    if h : ∃ c, σ c = s then Classical.choose (exists_minWeight_preimage σ h)
-    else 0
-  syndrome_decode e := by
-    have h : ∃ c, σ c = σ e := ⟨e, rfl⟩
-    rw [dif_pos h]
-    exact (Classical.choose_spec (exists_minWeight_preimage σ h)).1
-  weight_le e := by
-    have h : ∃ c, σ c = σ e := ⟨e, rfl⟩
-    rw [dif_pos h]
-    exact (Classical.choose_spec (exists_minWeight_preimage σ h)).2 e rfl
-
-instance (σ : C1 L →ₗ[ZMod 2] S) : Nonempty (MinWeightDecoder σ) :=
-  ⟨ofExhaustiveSearch σ⟩
-
 end MinWeightDecoder
 
 /-! ## Toric MWPM decoder interface -/
@@ -214,12 +185,6 @@ structure ToricMWPMDecoder (L : ℕ) [Fact (0 < L)] where
   zDecoder : MinWeightDecoder (zSyndrome L)
 
 namespace ToricMWPMDecoder
-
-/-- Reference toric decoder built from `MinWeightDecoder.ofExhaustiveSearch`
-in both sectors. -/
-noncomputable def ofExhaustiveSearch (L : ℕ) [Fact (0 < L)] :
-    ToricMWPMDecoder L :=
-  ⟨.ofExhaustiveSearch _, .ofExhaustiveSearch _⟩
 
 variable {L : ℕ} [Fact (2 ≤ L)] (D : ToricMWPMDecoder L)
 

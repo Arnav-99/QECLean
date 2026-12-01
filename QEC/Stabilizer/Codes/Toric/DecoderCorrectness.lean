@@ -43,6 +43,10 @@ and dual boundaries and products of vertex checks.
   is not a nontrivial logical operator.
 * `…_of_weight_le_half_L` variants: the same with `d = L`, the proven toric
   distance (`toricCodeN_distance_eq_L`).
+* `ToricMWPMDecoder.exists_uncorrectable_xError`,
+  `ToricMWPMDecoder.exists_uncorrectable_zError`: the bound is tight. For
+  every decoder, some error of weight `⌊(d - 1) / 2⌋ + 1` is decoded to a
+  residual that wraps the torus, a nontrivial logical operator.
 -/
 
 namespace Quantum
@@ -235,6 +239,228 @@ theorem zErrorCorrection_mem_stabilizer_of_weight_le_half_L (e : C1 L)
     toricZOperatorOfChain L e * toricZOperatorOfChain L (D.zDecoder.correction e)
       ∈ (toricStabilizerCode L).toStabilizerGroup.toSubgroup :=
   D.zErrorCorrection_mem_stabilizer (toricCodeN_distance_eq_L L) e he
+
+end ToricMWPMDecoder
+
+/-! ## Sharpness: an uncorrectable error of weight `⌊(d - 1) / 2⌋ + 1`
+
+The bound above is tight for *every* minimum-weight decoder. Split a
+noncontractible loop `ℓ` into two pieces `e₁ + e₂ = ℓ`. Since `ℓ` has zero
+syndrome, `e₁` and `e₂` have the same syndrome, so the decoder, which sees
+only the syndrome, applies the same correction `R` to both. The two
+residuals then add up to `ℓ`:
+
+  `(e₁ + R) + (e₂ + R) = e₁ + e₂ = ℓ`.
+
+So the two residuals cannot both be boundaries, and one of the two errors
+is decoded to a residual that wraps the torus: a nontrivial logical.
+Splitting the length-`L` loop as `⌈L/2⌉ + ⌊L/2⌋` makes the failing error
+weigh exactly `⌊(L - 1) / 2⌋ + 1`. When `L` is odd only the heavier piece
+can fail, because the lighter one is within the correctable bound.
+-/
+
+/-- The code distance is unique. -/
+lemma hasCodeDistance_unique {n k d d' : ℕ} {C : StabilizerCode n k}
+    (h : HasCodeDistance C d) (h' : HasCodeDistance C d') : d = d' := by
+  obtain ⟨g, hg, hgw⟩ := h.2.2
+  obtain ⟨g', hg', hgw'⟩ := h'.2.2
+  have h1 := h'.2.1 g hg (by have := h.1; omega)
+  have h2 := h.2.1 g' hg' (by have := h'.1; omega)
+  omega
+
+/-- **The two halves of a loop cannot both be corrected.** If `e₁ + e₂ = ℓ`
+with `ℓ` of zero syndrome, then the residuals of `e₁` and `e₂` sum to `ℓ`.
+If `ℓ ∉ B` for a submodule `B`, they cannot both lie in `B`. -/
+lemma MinWeightDecoder.residual_not_mem_or {L : ℕ} {S : Type*}
+    [AddCommGroup S] [Module (ZMod 2) S] {σ : C1 L →ₗ[ZMod 2] S}
+    (M : MinWeightDecoder σ) {B : Submodule (ZMod 2) (C1 L)} {e₁ e₂ ℓ : C1 L}
+    (hsum : e₁ + e₂ = ℓ) (hℓ : σ ℓ = 0) (hℓB : ℓ ∉ B) :
+    M.residual e₁ ∉ B ∨ M.residual e₂ ∉ B := by
+  -- Same syndrome, hence the same correction.
+  have hsyn : σ e₂ = σ e₁ := by
+    rw [← hsum, map_add] at hℓ
+    calc σ e₂ = σ e₁ + (σ e₁ + σ e₂) := by
+          rw [← add_assoc, MinWeightDecoder.zmod2_add_self, zero_add]
+      _ = σ e₁ := by rw [hℓ, add_zero]
+  have hR := M.correction_eq_of_syndrome_eq hsyn
+  -- The residuals add up to the loop.
+  have hres : M.residual e₁ + M.residual e₂ = ℓ := by
+    rw [MinWeightDecoder.residual, MinWeightDecoder.residual, hR, ← hsum,
+      show e₁ + M.correction e₁ + (e₂ + M.correction e₁) =
+        e₁ + e₂ + (M.correction e₁ + M.correction e₁) by abel,
+      MinWeightDecoder.zmod2_add_self, add_zero]
+  by_contra h
+  push Not at h
+  exact hℓB (hres ▸ B.add_mem h.1 h.2)
+
+section RowSegments
+
+variable (L : ℕ) [Fact (0 < L)]
+
+/-- The horizontal edges of row `0` whose column satisfies `p`: a piece of
+the horizontal loop `horizontalLoopChain L`. -/
+def hRowSegment (p : Fin L → Bool) : C1 L
+  | .h x y => if y = zeroCoord L ∧ p x then 1 else 0
+  | .v _ _ => 0
+
+/-- The vertical edges of row `0` whose column satisfies `p`: a piece of the
+dual loop `verticalVRowChain L`. -/
+def vRowSegment (p : Fin L → Bool) : C1 L
+  | .h _ _ => 0
+  | .v x y => if y = zeroCoord L ∧ p x then 1 else 0
+
+/-- A segment and its complement make up the horizontal loop. -/
+lemma hRowSegment_add_not (p : Fin L → Bool) :
+    hRowSegment L p + hRowSegment L (fun x => !p x) = horizontalLoopChain L := by
+  funext e
+  rcases e with ⟨x, y⟩ | ⟨x, y⟩ <;>
+    simp only [hRowSegment, horizontalLoopChain, Pi.add_apply] <;>
+    by_cases hy : y = zeroCoord L <;> by_cases hp : p x = true <;> simp [hy, hp]
+
+/-- A segment and its complement make up the dual loop. -/
+lemma vRowSegment_add_not (p : Fin L → Bool) :
+    vRowSegment L p + vRowSegment L (fun x => !p x) = verticalVRowChain L := by
+  funext e
+  rcases e with ⟨x, y⟩ | ⟨x, y⟩ <;>
+    simp only [vRowSegment, verticalVRowChain, Pi.add_apply] <;>
+    by_cases hy : y = zeroCoord L <;> by_cases hp : p x = true <;> simp [hy, hp]
+
+/-- A horizontal segment weighs as many edges as columns it selects. -/
+lemma edgeWeight_hRowSegment (p : Fin L → Bool) :
+    edgeWeight (hRowSegment L p) = (Finset.univ.filter fun x => p x = true).card := by
+  unfold edgeWeight
+  rw [show edgeSupport (hRowSegment L p) =
+      (Finset.univ.filter fun x => p x = true).image
+        (fun x => EdgeIdx.h x (zeroCoord L)) by
+    ext e
+    rcases e with ⟨x, y⟩ | ⟨x, y⟩ <;> simp [edgeSupport, hRowSegment]
+    aesop]
+  exact Finset.card_image_of_injective _ fun a b hab => (EdgeIdx.h.inj hab).1
+
+/-- A vertical segment weighs as many edges as columns it selects. -/
+lemma edgeWeight_vRowSegment (p : Fin L → Bool) :
+    edgeWeight (vRowSegment L p) = (Finset.univ.filter fun x => p x = true).card := by
+  unfold edgeWeight
+  rw [show edgeSupport (vRowSegment L p) =
+      (Finset.univ.filter fun x => p x = true).image
+        (fun x => EdgeIdx.v x (zeroCoord L)) by
+    ext e
+    rcases e with ⟨x, y⟩ | ⟨x, y⟩ <;> simp [edgeSupport, vRowSegment]
+    aesop]
+  exact Finset.card_image_of_injective _ fun a b hab => (EdgeIdx.v.inj hab).1
+
+omit [Fact (0 < L)] in
+/-- Columns `< k`: there are `k` of them. -/
+lemma card_filter_val_lt {k : ℕ} (hk : k < L) :
+    (Finset.univ.filter fun x : Fin L => decide (x.val < k) = true).card = k := by
+  rw [show (Finset.univ.filter fun x : Fin L => decide (x.val < k) = true) =
+      Finset.Iio ⟨k, hk⟩ by ext x; simp [Fin.lt_def]]
+  simp
+
+omit [Fact (0 < L)] in
+/-- Columns `≥ k`: there are `L - k` of them. -/
+lemma card_filter_not_val_lt {k : ℕ} (hk : k < L) :
+    (Finset.univ.filter fun x : Fin L => (!decide (x.val < k)) = true).card = L - k := by
+  rw [show (Finset.univ.filter fun x : Fin L => (!decide (x.val < k)) = true) =
+      Finset.Ici ⟨k, hk⟩ by ext x; simp [Fin.le_def]]
+  simp
+
+end RowSegments
+
+namespace ToricMWPMDecoder
+
+variable {L d : ℕ} [Fact (2 ≤ L)] (D : ToricMWPMDecoder L)
+
+/-- **Some X error of weight `⌊(d - 1) / 2⌋ + 1` is not corrected.** For every
+minimum-weight decoder there is an X error `e` of that weight whose residual
+`e + R` is a cycle but not a boundary: it wraps the torus. So error times
+correction is a nontrivial logical operator. The witness is one of the two
+halves of the horizontal loop. -/
+theorem exists_uncorrectable_xError
+    (hd : HasCodeDistance (toricStabilizerCode L) d) :
+    ∃ e : C1 L, edgeWeight e = (d - 1) / 2 + 1 ∧
+      D.xDecoder.residual e ∈ Z₁ L ∧ D.xDecoder.residual e ∉ B₁ L ∧
+      IsNontrivialLogicalOperator
+        (toricXOperatorOfChain L e * toricXOperatorOfChain L (D.xDecoder.correction e))
+        (toricStabilizerCode L).toStabilizerGroup := by
+  rw [hasCodeDistance_unique hd (toricCodeN_distance_eq_L L)]
+  have hL : 2 ≤ L := Fact.out
+  set k := (L - 1) / 2 + 1 with hk
+  have hkL : k < L := by omega
+  -- Split the horizontal loop into columns `< k` and columns `≥ k`.
+  set e₁ := hRowSegment L fun x => decide (x.val < k)
+  set e₂ := hRowSegment L fun x => !decide (x.val < k)
+  have hw₁ : edgeWeight e₁ = k := by
+    rw [edgeWeight_hRowSegment, card_filter_val_lt L hkL]
+  have hw₂ : edgeWeight e₂ = L - k := by
+    rw [edgeWeight_hRowSegment, card_filter_not_val_lt L hkL]
+  -- Whichever residual is not a boundary gives the witness.
+  have key : ∀ e, D.xDecoder.residual e ∉ B₁ L →
+      D.xDecoder.residual e ∈ Z₁ L ∧ D.xDecoder.residual e ∉ B₁ L ∧
+      IsNontrivialLogicalOperator
+        (toricXOperatorOfChain L e * toricXOperatorOfChain L (D.xDecoder.correction e))
+        (toricStabilizerCode L).toStabilizerGroup := fun e hnb => by
+    refine ⟨D.xResidual_mem_toricCycles e, hnb, ?_⟩
+    rw [← D.toricXOperatorOfChain_xResidual]
+    exact (IsNontrivialLogicalOperator_of_toSubgroup_eq _
+      (toricStabilizerCode_subgroup_eq L)).mpr
+      ((xNontrivialLogical_iff_cycle_not_boundary L _).mpr
+        ⟨D.xResidual_mem_toricCycles e, hnb⟩)
+  rcases D.xDecoder.residual_not_mem_or (hRowSegment_add_not L _)
+      (LinearMap.mem_ker.mp (horizontalLoopChain_mem_toricCycles L))
+      (horizontalLoopChain_not_mem_toricBoundaries L) with h | h
+  · exact ⟨e₁, hw₁, key e₁ h⟩
+  · -- `e₂` failed, so it is above the correctable bound: it weighs `k` too.
+    have hgt : (L - 1) / 2 < edgeWeight e₂ := by
+      by_contra hle
+      push Not at hle
+      exact h (D.xResidual_mem_toricBoundaries (toricCodeN_distance_eq_L L) e₂ hle)
+    exact ⟨e₂, by omega, key e₂ h⟩
+
+/-- **Some Z error of weight `⌊(d - 1) / 2⌋ + 1` is not corrected.** The dual
+of `exists_uncorrectable_xError`: the residual is a dual cycle but not a dual
+boundary, so error times correction is a nontrivial logical operator. The
+witness is one of the two halves of the dual loop `verticalVRowChain L`. -/
+theorem exists_uncorrectable_zError
+    (hd : HasCodeDistance (toricStabilizerCode L) d) :
+    ∃ e : C1 L, edgeWeight e = (d - 1) / 2 + 1 ∧
+      D.zDecoder.residual e ∈ Z¹ L ∧ D.zDecoder.residual e ∉ B¹ L ∧
+      IsNontrivialLogicalOperator
+        (toricZOperatorOfChain L e * toricZOperatorOfChain L (D.zDecoder.correction e))
+        (toricStabilizerCode L).toStabilizerGroup := by
+  rw [hasCodeDistance_unique hd (toricCodeN_distance_eq_L L)]
+  have hL : 2 ≤ L := Fact.out
+  set k := (L - 1) / 2 + 1 with hk
+  have hkL : k < L := by omega
+  -- Split the dual loop into columns `< k` and columns `≥ k`.
+  set e₁ := vRowSegment L fun x => decide (x.val < k)
+  set e₂ := vRowSegment L fun x => !decide (x.val < k)
+  have hw₁ : edgeWeight e₁ = k := by
+    rw [edgeWeight_vRowSegment, card_filter_val_lt L hkL]
+  have hw₂ : edgeWeight e₂ = L - k := by
+    rw [edgeWeight_vRowSegment, card_filter_not_val_lt L hkL]
+  -- Whichever residual is not a dual boundary gives the witness.
+  have key : ∀ e, D.zDecoder.residual e ∉ B¹ L →
+      D.zDecoder.residual e ∈ Z¹ L ∧ D.zDecoder.residual e ∉ B¹ L ∧
+      IsNontrivialLogicalOperator
+        (toricZOperatorOfChain L e * toricZOperatorOfChain L (D.zDecoder.correction e))
+        (toricStabilizerCode L).toStabilizerGroup := fun e hnb => by
+    refine ⟨D.zResidual_mem_toricDualCycles e, hnb, ?_⟩
+    rw [← D.toricZOperatorOfChain_zResidual]
+    exact (IsNontrivialLogicalOperator_of_toSubgroup_eq _
+      (toricStabilizerCode_subgroup_eq L)).mpr
+      ((zNontrivialLogical_iff_dualCycle_not_dualBoundary L _).mpr
+        ⟨D.zResidual_mem_toricDualCycles e, hnb⟩)
+  rcases D.zDecoder.residual_not_mem_or (vRowSegment_add_not L _)
+      (LinearMap.mem_ker.mp (verticalVRowChain_mem_toricDualCycles L))
+      (verticalVRowChain_not_mem_toricDualBoundaries L) with h | h
+  · exact ⟨e₁, hw₁, key e₁ h⟩
+  · -- `e₂` failed, so it is above the correctable bound: it weighs `k` too.
+    have hgt : (L - 1) / 2 < edgeWeight e₂ := by
+      by_contra hle
+      push Not at hle
+      exact h (D.zResidual_mem_toricDualBoundaries (toricCodeN_distance_eq_L L) e₂ hle)
+    exact ⟨e₂, by omega, key e₂ h⟩
 
 end ToricMWPMDecoder
 

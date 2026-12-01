@@ -17,6 +17,8 @@ import QEC.Stabilizer.Codes.Toric.StabilizerCode
 import QEC.Stabilizer.Codes.Toric.HomologicalToCode
 import QEC.Stabilizer.Codes.Toric.RankCertificate
 import QEC.Stabilizer.Codes.Toric.Decoder
+import QEC.Stabilizer.Codes.Toric.DecoderExhaustiveSearch
+import QEC.Stabilizer.Codes.Toric.DecoderBruteForce
 import QEC.Stabilizer.Codes.Toric.DecoderCorrectness
 
 /-!
